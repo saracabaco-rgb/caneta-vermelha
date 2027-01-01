@@ -14,7 +14,7 @@ const COMUM = ['Respondi a tudo o que o enunciado pede.', 'Cada parágrafo tem u
 const EX = 'No sábado passado eu e a minha familia fomos à praia. O sol estava óptimo, mas a agua estava fria.\nO meu irmão, que têm seis anos, encontrou um carangueijo e quiz levá-lo para casa. A minha mãe disse que não podia-mos, porque os animais não são brinquedos.\nHá tarde, os meus primos chegou com uma bola e ficámos lá até ao pôr do sol. Na minha opinião foi o melhor dia das férias e a praia e muito bonita';
 
 const hash = location.hash.slice(1).toLowerCase(), semSol = /sem-solucoes/.test(hash), soProcura = /so-procura/.test(hash);
-const novo = () => ({ H: [], fase: 'escrever', sel: null, t0: '', ini: 0, seq: 0, chk: {}, ref: {}, dif: false, log: [] });
+const novo = () => ({ H: [], fase: 'escrever', sel: null, t0: '', ini: 0, seq: 0, chk: {}, ref: {}, dif: false, log: [], ent: null });
 const anota = (a, e) => { if (S.ini) S.log.push([Date.now(), a, e ? e.txt.replace(/\s+/g, ' ').trim() : '']); }; // sequência do trabalho, com a hora
 let S = novo(), antes = '', rel, foraDoTexto = true;
 
@@ -31,7 +31,7 @@ const diz = s => { s = s.replace(' (próclise)', ''); if (nivel() !== 'sec') s =
 
 // ---------- guardar e recuperar (só neste separador)
 const estado = () => ({ ...S, sel: null, v2: 1, t: T.value, a: $('min').value, b: $('max').value, nv: nivel(), g: $('genero').value, c: $('codigo').value });
-const guarda = () => { const e = estado(); try { sessionStorage.setItem('caneta', JSON.stringify(e)); } catch (x) {} try { self.claude?.hot?.snapshot?.(() => estado()); } catch (x) {} };
+const guarda = () => { entrega(); const e = estado(); try { sessionStorage.setItem('caneta', JSON.stringify(e)); } catch (x) {} try { self.claude?.hot?.snapshot?.(() => estado()); } catch (x) {} };
 function repoe(s) {
   if (!s || typeof s.t !== 'string') return; T.value = s.t; $('min').value = s.a || ''; $('max').value = s.b || '';
   if (!s.v2) return; // formato antigo: aproveita só o texto
@@ -120,7 +120,7 @@ function desenha() {
   if (pr) painelProcura(e);
   const gr = [['Corrigir', v.filter(o => !EXTRA[o.tipo])], ['Outra variedade do português', v.filter(o => o.tipo === 'var')], ['Enriquecer o texto', v.filter(riq)]].filter(g => g[1].length);
   $('lista').innerHTML = gr.map(g => (gr.length > 1 || EXTRA[g[1][0].tipo] ? '<h3 class="grupo">' + g[0] + '</h3>' : '') + g[1].map(cartao).join('')).join('');
-  $('entrega').hidden = S.fase === 'escrever'; registo(); reflexao(); contar(); if (S.dif) diferencas();
+  registo(); reflexao(); contar(); entrega(); if (S.dif) diferencas();
 }
 
 // ---------- percurso
@@ -184,7 +184,7 @@ $('rever').onclick = () => {
 $('procura').onclick = e => { if (e.target.id === 'mostrar') { foraDoTexto = true; corrigir(); } };
 $('exemplo').onclick = () => { if (T.value.trim() && T.value !== EX) { $('resumo').textContent = 'Apaga ou copia primeiro o teu texto. O exemplo ia substituí-lo.'; return; } S = novo(); T.value = antes = EX; comeca(); S.fase = 'procurar'; analisar(true); };
 $('letra').onclick = e => { const g = $('folha').classList.toggle('g'); e.target.setAttribute('aria-pressed', g); e.target.textContent = g ? 'Letra normal' : 'Letra maior'; marcas(); };
-$('apagar').onclick = () => { $('confirma').hidden = !$('confirma').hidden; };
+$('apagar').onclick = () => { $('confirma').hidden = !$('confirma').hidden; $('pergunta').textContent = (porEntregar() && S.ini ? 'Ainda não entregaste as últimas alterações. ' : '') + 'Apagar o texto, o registo e a reflexão?'; };
 $('nao').onclick = () => { $('confirma').hidden = true; };
 $('sim').onclick = () => { $('confirma').hidden = true; T.value = antes = ''; S = novo(); $('dif').hidden = true; $('verDif').setAttribute('aria-expanded', false); verifica(); desenha(); guarda(); T.focus(); };
 $('min').oninput = $('max').oninput = () => { contar(); guarda(); };
@@ -214,7 +214,7 @@ $('verDif').onclick = e => { S.dif = !S.dif; $('dif').hidden = !S.dif; e.current
 }
 
 // ---------- relatório e linha de dados
-const copia = async (b, t) => { const o = b.dataset.o || (b.dataset.o = b.textContent); let m = 'Copiado'; try { await navigator.clipboard.writeText(t); } catch (e) { const x = document.createElement('textarea'); x.value = t; document.body.append(x); x.select(); if (!document.execCommand('copy')) m = 'Não foi possível copiar'; x.remove(); } b.textContent = m; setTimeout(() => b.textContent = o, 1800); };
+const copia = async (b, t) => { const o = b.dataset.o || (b.dataset.o = b.textContent); let m = 'Copiado'; try { await navigator.clipboard.writeText(t); } catch (e) { const x = document.createElement('textarea'); x.value = t; document.body.append(x); x.select(); if (!document.execCommand('copy')) m = 'Não foi possível copiar'; x.remove(); } b.textContent = m; setTimeout(() => b.textContent = o, 1800); return m === 'Copiado'; };
 const num = x => x.toFixed(1).replace('.', ',');
 function dados() {
   const E = erros(), v = E.filter(e => e.st !== 'ign'), p0 = Motor.conta(S.t0), p1 = Motor.conta(T.value), q = f => v.filter(f).length;
@@ -225,22 +225,50 @@ function dados() {
 const campo = s => String(s).replace(/[\t\n\r]+/g, ' ').replace(/^([=+\-@])/, "'$1");
 $('copiaC').onclick = e => copia(e.currentTarget, dados().map(x => x[0]).join('\t'));
 $('copiaL').onclick = e => copia(e.currentTarget, dados().map(x => campo(x[1])).join('\t'));
-function relatorio() {
+// oculta = true: enquanto o aluno procura, não revela os erros que ele ainda não descobriu
+function relatorio(oculta) {
+  const POR = '- ainda por descobrir', oc = h => oculta && h.st === 'aberto';
   const L = ['Caneta Vermelha: relatório do percurso', '', ...dados().slice(0, 9).map(x => x[0] + ': ' + x[1])];
-  const linha = h => '- «' + h.txt.replace(/\s+/g, ' ').trim() + '»: ' + h.titulo + ' (' + resultado(h) + (h.tent ? ', ' + pl(h.tent, 'tentativa falhada', 'tentativas falhadas') : '') + ')';
+  const linha = h => oc(h) ? POR : '- «' + h.txt.replace(/\s+/g, ' ').trim() + '»: ' + h.titulo + ' (' + resultado(h) + (h.tent ? ', ' + pl(h.tent, 'tentativa falhada', 'tentativas falhadas') : '') + ')';
   for (const [t, n] of Object.entries(NOMES)) { const x = erros().filter(h => h.tipo === t); if (x.length) L.push('', n + ': ' + x.length, ...x.map(linha)); }
-  const d = S.H.filter(h => !h.certo && !EXTRA[h.tipo]); if (d.length) L.push('', 'Pontos a confirmar: ' + d.length, ...d.map(h => '- «' + h.txt.trim() + '»: ' + h.titulo + ' (' + (h.st === 'ign' ? 'mantido pelo aluno' : h.st === 'aberto' ? 'por decidir' : 'alterado') + ')'));
-  for (const [t, n] of Object.entries(EXTRA)) { const x = S.H.filter(h => h.tipo === t); if (x.length) L.push('', n + ': ' + x.length, ...x.map(h => '- «' + h.txt.trim() + '»' + (h.vezes > 1 ? ', ' + h.vezes + ' vezes' : '') + ' (' + (h.st === 'ign' ? 'mantida pelo aluno' : h.st === 'aberto' ? 'por decidir' : h.n ? 'alterada com ajuda' : 'alterada sem ajuda') + ')')); }
+  const d = S.H.filter(h => !h.certo && !EXTRA[h.tipo]); if (d.length) L.push('', 'Pontos a confirmar: ' + d.length, ...d.map(h => oc(h) ? POR : '- «' + h.txt.trim() + '»: ' + h.titulo + ' (' + (h.st === 'ign' ? 'mantido pelo aluno' : h.st === 'aberto' ? 'por decidir' : 'alterado') + ')'));
+  for (const [t, n] of Object.entries(EXTRA)) { const x = S.H.filter(h => h.tipo === t); if (x.length) L.push('', n + ': ' + x.length, ...x.map(h => oc(h) ? POR : '- «' + h.txt.trim() + '»' + (h.vezes > 1 ? ', ' + h.vezes + ' vezes' : '') + ' (' + (h.st === 'ign' ? 'mantida pelo aluno' : h.st === 'aberto' ? 'por decidir' : h.n ? 'alterada com ajuda' : 'alterada sem ajuda') + ')')); }
   const r = topo().map(([t]) => [t, S.ref[t]]).filter(x => x[1] && (x[1].regra || x[1].frase)); if (r.length) L.push('', 'O que aprendi', ...r.flatMap(([t, x]) => ['- ' + t, '  Regra: ' + (x.regra || 'por preencher'), '  Exemplo: ' + (x.frase || 'por preencher')]));
   L.push('', 'Lista de verificação', ...pontos().map(p => (S.chk[p] ? '[x] ' : '[ ] ') + p));
   return L.join('\n');
 }
 $('copiaR').onclick = e => copia(e.currentTarget, relatorio());
-$('copiaTudo').onclick = e => {
-  clearTimeout(rel); foraDoTexto = true; analisar(false); // fecha o que ainda estiver a meio
-  const h = t => new Date(t).toLocaleTimeString('pt-PT');
-  copia(e.currentTarget, [relatorio(), '', 'Sequência do trabalho', ...S.log.map(([t, a, x]) => h(t) + ' ' + a + (x ? ': «' + x + '»' : '')), h(Date.now()) + ' copiou o trabalho', '', '=== PRIMEIRA VERSÃO ===', S.t0, '', '=== ÚLTIMA VERSÃO ===', T.value].join('\n'));
+
+// ---------- entrega: ver, copiar, guardar e avisar
+const hora = t => new Date(t).toLocaleTimeString('pt-PT');
+const pacote = (fim, oculta) => [relatorio(oculta), '', 'Sequência do trabalho', ...S.log.filter(x => !oculta || !/^(tentativa|voltou)/.test(x[1])).map(([t, a, x]) => hora(t) + ' ' + a + (x ? ': «' + x + '»' : '')), ...(fim ? [hora(Date.now()) + ' ' + fim] : []), '', '=== PRIMEIRA VERSÃO ===', S.t0, '', '=== ÚLTIMA VERSÃO ===', T.value].join('\n');
+const chave = () => S.log.length + $('codigo').value + relatorio() + T.value;
+// há trabalho que se perde ao fechar? O exemplo da app não conta.
+function porEntregar() { return S.ini ? S.t0 !== EX && (!S.ent || S.ent.k !== chave()) : !!T.value.trim(); }
+function entrega() {
+  $('entrega').hidden = S.fase === 'escrever'; if ($('entrega').hidden) return;
+  const oc = S.fase === 'procurar', p = pacote('', oc); if ($('previa').textContent !== p) $('previa').textContent = p;
+  $('oculto').hidden = !oc || !abertos().length;
+  const e = S.ent, m = !e ? 'Ainda não copiaste nem guardaste este trabalho.' : e.k !== chave() ? 'Mudaste o trabalho depois das ' + hora(e.h) + '. Copia-o outra vez.' : e.m + ' às ' + hora(e.h) + (/^F/.test(e.m) ? '. Falta entregar: copia tudo e cola no formulário.' : '. Agora cola no formulário e envia antes de fechares.');
+  if ($('estado').textContent !== m) $('estado').textContent = m; $('estado').classList.toggle('ok', !!e && e.k === chave());
+}
+const fecha = () => { clearTimeout(rel); foraDoTexto = true; analisar(false); }; // conclui a análise que ainda estiver a meio
+const entregue = (m, k) => { S.ent = { h: Date.now(), m, k }; guarda(); };
+$('copiaTudo').onclick = async e => { const b = e.currentTarget; fecha(); const k = chave(); if (await copia(b, pacote('copiou o trabalho'))) entregue('Trabalho copiado', k); };
+// No Claude, guardar ficheiros depende de uma autorização da página; fora dele, usa-se o descarregamento normal.
+let desc = null; const noClaude = !!(self.claude && self.claude.use);
+if (noClaude) { $('ficheiro').hidden = true; self.claude.use('downloads').then(d => { desc = d; $('ficheiro').hidden = !d; }).catch(() => {}); }
+$('ficheiro').onclick = async () => {
+  fecha(); const k = chave(), d = new Date(), z = n => String(n).padStart(2, '0'), t = '\ufeff' + pacote('guardou o ficheiro').replace(/\r?\n/g, '\r\n');
+  const cod = $('codigo').value.trim().normalize('NFD').replace(/[^\w -]/g, '').replace(/ +/g, '-') || 'sem-codigo', nome = 'caneta-vermelha-' + cod + '-' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.txt';
+  try {
+    if (noClaude) await desc.save({ filename: nome, data: t });
+    else { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([t], { type: 'text/plain;charset=utf-8' })); a.href = u; a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1e4); }
+    entregue('Ficheiro guardado', k);
+  } catch (x) { $('estado').textContent = 'O ficheiro não foi guardado. Usa o botão de copiar.'; }
 };
+addEventListener('pagehide', guarda); // não perde o que foi escrito no último instante
+if (self.top === self) addEventListener('beforeunload', e => { if (porEntregar()) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- arranque
 function arranca(h) {

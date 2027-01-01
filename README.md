@@ -11,6 +11,7 @@ A aplicação não corrige pelo aluno. Primeiro, ele procura os erros sozinho. D
 - Compara a primeira e a última versão do texto.
 - Pede ao aluno que explique o que aprendeu.
 - Junta as duas versões, o relatório e a sequência das correções num só botão: «Copiar tudo para a professora».
+- Mostra o relatório antes do envio, permite guardá-lo num ficheiro e avisa se o aluno fechar a página sem o copiar ou guardar.
 
 ## Como usar
 
@@ -28,7 +29,7 @@ Também se combinam: `#3ciclo-sem-solucoes`.
 
 ## Privacidade
 
-Os textos ficam no navegador do aluno e não são enviados para lado nenhum. A aplicação não usa inteligência artificial generativa com os alunos.
+Os textos ficam no navegador do aluno e não são enviados para lado nenhum. Se o aluno guardar o relatório num ficheiro, este fica no computador: em computadores partilhados, deve ser apagado no fim. A aplicação não usa inteligência artificial generativa com os alunos.
 
 **Este repositório não deve conter textos, códigos, relatórios nem outros dados de alunos.**
 
